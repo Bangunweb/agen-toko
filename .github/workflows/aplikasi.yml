@@ -1,0 +1,257 @@
+# Buat aplikasi Android dan desktop dari merek.json. Jalankan: tab Actions -> Aplikasi -> Run workflow.
+name: Aplikasi
+
+on:
+  workflow_dispatch:
+    inputs:
+      android:
+        description: Android (APK)
+        type: boolean
+        default: true
+      windows:
+        description: Windows (.exe)
+        type: boolean
+        default: true
+      macos:
+        description: macOS (.dmg, Apple Silicon dan Intel)
+        type: boolean
+        default: false
+      linux:
+        description: Linux (.AppImage, .deb, .rpm)
+        type: boolean
+        default: false
+      terbitkan:
+        description: Terbitkan ke Releases (tautan unduh untuk pelanggan)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aplikasi
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  periksa:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sasaran: ${{ steps.p.outputs.sasaran }}
+      versi: ${{ steps.p.outputs.versi }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        name: Periksa merek.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KUNCI: ${{ secrets.KUNCI_ANDROID }}
+        run: |
+          set -euo pipefail
+          python3 desktop/pasang.py --env > env.txt || { echo "::error::Isian merek.json belum benar. Alasannya ada di log langkah ini."; exit 1; }
+          cat env.txt
+          v=$(sed -n 's/^OPENCODE_RUNE_VERSION=//p' env.txt); echo "versi=$v" >> "$GITHUB_OUTPUT"
+          toko=$(jq -r '.toko | rtrimstr("/")' merek.json)
+          curl -fsS --retry 3 -m 30 "$toko/v1/models" | jq -e '.data | length > 0' >/dev/null || { echo "::error::$toko belum melayani daftar model. Periksa alamat toko di merek.json."; exit 1; }
+          if [ "${{ inputs.terbitkan }}" = true ]; then
+            if gh release view "v$v" >/dev/null 2>&1; then echo "::error::Versi $v sudah pernah diterbitkan. Naikkan \"versi\" di merek.json."; exit 1; fi
+            if [ "${{ inputs.android }}" = true ] && [ -z "$KUNCI" ]; then echo "::error::Secret KUNCI_ANDROID belum dipasang, jadi APK belum boleh dibagikan. Lihat README langkah 3."; exit 1; fi
+          fi
+          s='[]'; tambah() { s=$(jq -c ". + [$1]" <<< "$s"); }
+          if [ "${{ inputs.windows }}" = true ]; then tambah '{"target":"windows-x64","os":"windows","arch":"x64","host":"windows-2025"}'; fi
+          if [ "${{ inputs.macos }}" = true ]; then
+            tambah '{"target":"darwin-arm64","os":"macos","arch":"arm64","host":"macos-15"}'
+            tambah '{"target":"darwin-x64","os":"macos","arch":"x64","host":"macos-15"}'
+          fi
+          if [ "${{ inputs.linux }}" = true ]; then
+            tambah '{"target":"linux-x64","os":"linux","arch":"x64","host":"ubuntu-24.04"}'
+            tambah '{"target":"linux-arm64","os":"linux","arch":"arm64","host":"ubuntu-24.04-arm"}'
+          fi
+          echo "sasaran=$s" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: periksa
+    if: inputs.android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Merek + kunci tanda tangan
+        env:
+          KUNCI: ${{ secrets.KUNCI_ANDROID }}
+        run: |
+          set -euo pipefail
+          python3 desktop/pasang.py --pembaruan "$GITHUB_REPOSITORY"
+          echo "BERKAS=$(python3 desktop/pasang.py --env | sed -n 's/^NAMA_BERKAS=//p')-${{ needs.periksa.outputs.versi }}-android" >> "$GITHUB_ENV"
+          f="$RUNNER_TEMP/kunci.p12"
+          if [ -n "$KUNCI" ]; then
+            tr -d '[:space:]' <<< "$KUNCI" | base64 -d > "$RUNNER_TEMP/k.json" && jq -e '.p12 and .sandi and .alias' "$RUNNER_TEMP/k.json" >/dev/null \
+              || { echo "::error::Isi secret KUNCI_ANDROID tidak lengkap. Tempel ulang seluruh teks dari pembuat kunci."; exit 1; }
+            jq -r .p12 "$RUNNER_TEMP/k.json" | base64 -d > "$f"
+            sandi=$(jq -r .sandi "$RUNNER_TEMP/k.json"); alias=$(jq -r .alias "$RUNNER_TEMP/k.json"); rm "$RUNNER_TEMP/k.json"
+            echo "::add-mask::$sandi"
+          else
+            echo "::warning::Belum ada secret KUNCI_ANDROID: APK ini hanya untuk dicoba sendiri, jangan dibagikan ke pelanggan."
+            sandi=ujicoba alias=uji
+            keytool -genkeypair -storetype PKCS12 -keystore "$f" -storepass "$sandi" -alias "$alias" -keyalg RSA -keysize 2048 -validity 3650 -dname CN=uji
+            echo "UJI=-UJI" >> "$GITHUB_ENV"
+          fi
+          { echo "AND_CODE_STORE_FILE=$f"; echo "AND_CODE_STORE_PASSWORD=$sandi"; echo "AND_CODE_KEY_ALIAS=$alias"; echo "AND_CODE_KEY_PASSWORD=$sandi"; } >> "$GITHUB_ENV"
+      - name: Buat APK
+        working-directory: android
+        run: ./gradlew --no-daemon -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8" :app:assembleFdroidRelease
+      - name: Periksa APK
+        run: |
+          set -euo pipefail
+          mkdir -p out; f="out/$BERKAS${UJI:-}.apk"
+          cp android/app/build/outputs/apk/fdroid/release/*.apk "$f"
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs "$f"
+          "$bt/aapt2" dump badging "$f" | grep -E "^package|application-label:|targetSdk"
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+
+  desktop:
+    needs: periksa
+    if: needs.periksa.outputs.sasaran != '[]'
+    name: ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.periksa.outputs.sasaran) }}
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 180
+    env:
+      OPENCODE_RUNE_BUILD_CHANNEL: stable
+      OPENCODE_CHANNEL: latest
+      OPENCODE_RUNE_SQUIRREL_BRIDGE: "0"
+      OPENCODE_RUNE_LEGACY_MACOS_TRAMPOLINE: "0"
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: never
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Ambil OpenCode + pasang merek toko
+        run: |
+          set -euo pipefail
+          pip install --quiet pillow==12.0.0
+          python desktop/pasang.py --pembaruan "$GITHUB_REPOSITORY"
+          python desktop/pasang.py --env | tr -d '\r' >> "$GITHUB_ENV"
+          TAG=$(tr -d '[:space:]' < desktop/upstream.txt)
+          echo "OPENCODE_CLI_VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          git clone --quiet --depth 1 --branch "$TAG" https://github.com/anomalyco/opencode.git src
+          python desktop/pasang.py src
+          mkdir -p out
+      - name: Rust
+        working-directory: src/packages/desktop
+        run: |
+          rustup toolchain install
+          if [ "${{ matrix.target }}" = darwin-x64 ]; then rustup target add x86_64-apple-darwin; command -v nasm >/dev/null || brew install nasm; fi
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/packages/desktop
+          key: ${{ matrix.target }}
+          cache-on-failure: true
+      - name: Versi
+        working-directory: src/packages/desktop
+        run: apps/desktop/scripts/set-crate-version.sh "$PWD" "$OPENCODE_RUNE_VERSION"
+
+      - name: Linux
+        if: matrix.os == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang cmake pkg-config nasm binutils zstd jq \
+            libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev libdbus-1-dev libudev-dev libssl-dev rpm squashfs-tools
+          out="$PWD/out"; cd src/packages/desktop
+          bash scripts/setup-linux-zig-cc.sh --glibc 2.31 --mode desktop
+          # setup-linux-zig-cc.sh menulis pengaturan kompilator ke GITHUB_ENV, jadi build ada di langkah berikutnya.
+      - name: Linux (build + paket)
+        if: matrix.os == 'linux'
+        working-directory: src/packages/desktop
+        run: |
+          set -euo pipefail
+          pins=$(bash ../../.github/release/engine-feed.sh --resolve-linux-pins "$ARCH")
+          export OPENCODE_BROWSER_ENGINE_TRUST="sha256:$(sed -n 's/^browser_wrapper_sha256=//p' <<< "$pins")"
+          export OPENCODE_BROWSER_CEF_TRUST="sha256:$(sed -n 's/^browser_cef_sha256=//p' <<< "$pins")"
+          export OPENCODE_OFFICE_ENGINE_TRUST="sha256:$(sed -n 's/^office_sha256=//p' <<< "$pins")"
+          cargo build --locked -p opencode-desktop --profile release-thin
+          raw="$RUNNER_TEMP/raw"; mkdir -p "$raw"
+          OPENCODE_RUNE_MAX_GLIBC=2.31 bash apps/desktop/scripts/package-linux.sh target/release-thin/opencode-desktop "$raw"
+          for e in AppImage deb rpm; do mv "$raw/OpenCode-Rune-$OPENCODE_RUNE_VERSION-linux-$ARCH.$e" "../../../out/$NAMA_BERKAS-$OPENCODE_RUNE_VERSION-linux-$ARCH.$e"; done
+
+      - name: macOS (build + paket)
+        if: matrix.os == 'macos'
+        working-directory: src/packages/desktop
+        env:
+          OPENCODE_RUNE_TARGET: ${{ matrix.arch == 'x64' && 'x86_64-apple-darwin' || 'aarch64-apple-darwin' }}
+          OPENCODE_RUNE_PROFILE: release-thin
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/app"
+          apps/desktop/scripts/build-app.sh "$RUNNER_TEMP/app"
+          app="$RUNNER_TEMP/app/$OPENCODE_RUNE_APP_NAME.app"
+          dmg="$RUNNER_TEMP/dmg"; mkdir -p "$dmg"; /usr/bin/ditto "$app" "$dmg/$OPENCODE_RUNE_APP_NAME.app"; ln -s /Applications "$dmg/Applications"
+          f="../../../out/$NAMA_BERKAS-$OPENCODE_RUNE_VERSION-mac-$ARCH.dmg"
+          for i in 1 2 3; do
+            hdiutil create -fs APFS -format ULFO -volname "$OPENCODE_RUNE_APP_NAME" -srcfolder "$dmg" "$f" && exit 0
+            echo "percobaan $i gagal, ulang..."; rm -f "$f"; sleep 20
+          done
+          exit 1
+
+      - name: Windows (build + paket)
+        if: matrix.os == 'windows'
+        working-directory: src/packages/desktop
+        shell: pwsh
+        run: |
+          apps/installer/scripts/package.ps1 -Out "$env:RUNNER_TEMP\win" -Arch x64 -Profile release-thin
+          Move-Item "$env:RUNNER_TEMP\win\OpenCode-Rune-$env:OPENCODE_RUNE_VERSION-windows-x64-setup.exe" "..\..\..\out\$env:NAMA_BERKAS-$env:OPENCODE_RUNE_VERSION-windows-x64.exe"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+
+  terbitkan:
+    needs: [periksa, android, desktop]
+    if: ${{ !cancelled() && inputs.terbitkan && needs.periksa.result == 'success' && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: unduhan
+          merge-multiple: true
+      - name: Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.periksa.outputs.versi }}
+        run: |
+          set -euo pipefail
+          (cd unduhan && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "v$V" unduhan/* --title "$(jq -r .nama merek.json) $V" --notes "Versi $V" --latest

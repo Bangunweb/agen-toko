@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bw_setup_title">Bikin website &amp; aplikasi cukup dari HP</string>
+    <string name="bw_setup_body">Tulis idemu, AI yang membuatnya.</string>
+    <string name="bw_step_account">Masuk atau daftar akun __NAMA__</string>
+    <string name="bw_step_install">Siapkan AI di HP ini (sekali saja)</string>
+    <string name="bw_login">Masuk / Daftar gratis</string>
+    <string name="bw_waiting">Pastikan kode di browser sama, lalu ketuk Izinkan. Aplikasi terbuka lagi otomatis.</string>
+    <string name="bw_open_browser">Buka browser lagi</string>
+    <string name="bw_checking">Memeriksa akun…</string>
+    <string name="bw_key_have">Pakai kunci API</string>
+    <string name="bw_key_label">Kunci API</string>
+    <string name="bw_key_use">Sambungkan kunci</string>
+    <string name="bw_retry">Coba lagi</string>
+    <string name="bw_unsupported">HP ini belum didukung. Diperlukan Android 64-bit.</string>
+    <string name="bw_preparing">Menyiapkan agen…</string>
+    <string name="bw_install_note">Pemasangan pertama memakai internet dan bisa beberapa menit. Sebaiknya pakai Wi-Fi.</string>
+    <string name="bw_account">Akun __NAMA__</string>
+    <string name="bw_connected">Tersambung</string>
+    <string name="bw_balance">Lihat saldo dan pemakaian</string>
+    <string name="bw_disconnect">Putuskan dari aplikasi</string>
+</resources>

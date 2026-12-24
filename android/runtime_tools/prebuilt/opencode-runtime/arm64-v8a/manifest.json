@@ -1,0 +1,70 @@
+{
+  "android_abi": "arm64-v8a",
+  "asset_root": "opencode-runtime",
+  "files": [
+    "bin/proot",
+    "bin/termux-chroot",
+    "lib/libandroid-shmem.so",
+    "lib/libtalloc.so.2.5.0",
+    "libexec/proot/loader",
+    "libexec/proot/loader32"
+  ],
+  "ignored_dependencies": [
+    "termux-am",
+    "termux-am-socket",
+    "termux-auth",
+    "termux-core",
+    "termux-exec",
+    "termux-keyring",
+    "termux-licenses",
+    "termux-tools"
+  ],
+  "links": [
+    {
+      "path": "lib/libtalloc.so",
+      "target": "lib/libtalloc.so.2.5.0"
+    },
+    {
+      "path": "lib/libtalloc.so.2",
+      "target": "lib/libtalloc.so.2.5.0"
+    },
+    {
+      "path": "share/doc/libtalloc/copyright",
+      "target": "share/LICENSES/GPL-3.0.txt"
+    },
+    {
+      "path": "share/doc/proot/copyright",
+      "target": "share/LICENSES/GPL-2.0.txt"
+    }
+  ],
+  "packages": [
+    {
+      "depends": [
+        "libandroid-shmem",
+        "libtalloc"
+      ],
+      "filename": "pool/main/p/proot/proot_5.1.107.104_aarch64.deb",
+      "name": "proot",
+      "sha256": "deecd14c8f2e05f2235d9edddc211ba288033091e10dbc06c0619a5af6f064db",
+      "version": "5.1.107.104"
+    },
+    {
+      "depends": [],
+      "filename": "pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
+      "name": "libandroid-shmem",
+      "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6",
+      "version": "0.7"
+    },
+    {
+      "depends": [],
+      "filename": "pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb",
+      "name": "libtalloc",
+      "sha256": "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7",
+      "version": "2.5.0"
+    }
+  ],
+  "root_packages": [
+    "proot"
+  ],
+  "termux_arch": "aarch64"
+}

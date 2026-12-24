@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Logo asli Toko (toko/favicon.svg): kotak indigo #4F46E5 + 3 balok putih + 1 balok #C7D2FE miring 12°. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+<path android:fillColor="#FF4F46E5" android:pathData="M13.00,0.00 h22.00 a13,13 0 0 1 13,13 v22.00 a13,13 0 0 1 -13,13 h-22.00 a13,13 0 0 1 -13,-13 v-22.00 a13,13 0 0 1 13,-13 z"/>
+<path android:fillColor="#FFFFFFFF" android:pathData="M14.50,24.00 h6.00 a2.5,2.5 0 0 1 2.5,2.5 v6.00 a2.5,2.5 0 0 1 -2.5,2.5 h-6.00 a2.5,2.5 0 0 1 -2.5,-2.5 v-6.00 a2.5,2.5 0 0 1 2.5,-2.5 z M27.50,24.00 h6.00 a2.5,2.5 0 0 1 2.5,2.5 v6.00 a2.5,2.5 0 0 1 -2.5,2.5 h-6.00 a2.5,2.5 0 0 1 -2.5,-2.5 v-6.00 a2.5,2.5 0 0 1 2.5,-2.5 z M14.50,11.00 h6.00 a2.5,2.5 0 0 1 2.5,2.5 v6.00 a2.5,2.5 0 0 1 -2.5,2.5 h-6.00 a2.5,2.5 0 0 1 -2.5,-2.5 v-6.00 a2.5,2.5 0 0 1 2.5,-2.5 z"/>
+<group android:rotation="12" android:pivotX="32" android:pivotY="15"><path android:fillColor="#FFC7D2FE" android:pathData="M29.00,9.50 h6.00 a2.5,2.5 0 0 1 2.5,2.5 v6.00 a2.5,2.5 0 0 1 -2.5,2.5 h-6.00 a2.5,2.5 0 0 1 -2.5,-2.5 v-6.00 a2.5,2.5 0 0 1 2.5,-2.5 z"/></group>
+</vector>

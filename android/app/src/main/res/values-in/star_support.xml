@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <string name="github_star_prompt_title">Dukung AndCode?</string>
+    <string name="github_star_prompt_body">AndCode bersifat open source. Jika bermanfaat, GitHub Star adalah cara sederhana untuk mendukung pengembangan berkelanjutan.</string>
+    <string name="github_star_second_prompt_title">Apakah AndCode bermanfaat?</string>
+    <string name="github_star_second_prompt_body">Jika tugas pertama Anda berjalan baik, pertimbangkan mendukung AndCode dengan GitHub Star.</string>
+    <string name="github_star_count">%1$d GitHub Star</string>
+    <string name="github_star_action">Beri Star di GitHub</string>
+    <string name="github_star_later">Mungkin nanti</string>
+    <string name="github_star_not_now">Nanti saja</string>
+    <string name="github_star_verified">Terima kasih telah memberi Star pada AndCode!</string>
+    <string name="github_star_thanks_snackbar">Terima kasih atas GitHub Star! Ini membantu AndCode terus berkembang.</string>
+    <string name="github_support_button">Dukung</string>
+    <string name="github_support_title">Dukung __NAMA__</string>
+    <string name="github_support_body">AndCode adalah proyek open source. Beri Star pada repositori, jelajahi sumber, atau laporkan masalah.</string>
+    <string name="github_repo_action">Repositori GitHub</string>
+    <string name="github_issue_action">Laporkan masalah</string>
+    <string name="github_license_action">Lisensi</string>
+    <string name="github_version_label">Versi</string>
+</resources>

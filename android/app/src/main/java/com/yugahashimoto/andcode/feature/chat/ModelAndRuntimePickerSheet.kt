@@ -1,0 +1,503 @@
+package com.yugahashimoto.andcode.feature.chat
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.yugahashimoto.andcode.R
+import com.yugahashimoto.andcode.core.api.OpenCodeModel
+import com.yugahashimoto.andcode.core.api.OpenCodeProvider
+import com.yugahashimoto.andcode.runtime.RuntimeTarget
+import com.yugahashimoto.andcode.ui.runtimeAgentIcon
+import com.yugahashimoto.andcode.ui.runtimeTargetLabel
+import com.yugahashimoto.andcode.ui.theme.AppShapes
+import com.yugahashimoto.andcode.ui.theme.CodeFontFamily
+import com.yugahashimoto.andcode.ui.theme.Spacing
+
+private const val MAX_RECENT_MODELS = 3
+
+internal fun isModelPickerDismissAllowed(
+    targetValue: SheetValue,
+    isListAtTop: Boolean,
+): Boolean = targetValue != SheetValue.Hidden || isListAtTop
+
+/**
+ * Bottom sheet opened from the chat screen's model chip. Lets the user pick both
+ * the execution target (this Android device or a registered remote runtime) and
+ * the model to use from the currently selected provider's catalog.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ModelAndRuntimePickerSheet(
+    runtimeTargets: List<RuntimeTarget>,
+    selectedRuntimeId: String?,
+    onSelectRuntime: (String) -> Unit,
+    providers: List<OpenCodeProvider>,
+    selectedProviderId: String?,
+    selectedModelId: String?,
+    onSelectModel: (String, String) -> Unit,
+    // Required, with no default: every row draws a star. A caller that forgot these used to get an
+    // empty set and a no-op, so its stars rendered but did nothing when tapped.
+    favoriteModelKeys: Set<String>,
+    onToggleFavorite: (String, String) -> Unit,
+    recentModelKeys: List<String> = emptyList(),
+    hiddenModelKeys: Set<String> = emptySet(),
+    showLocalSuffix: Boolean = true,
+    onConnectProvider: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    var query by rememberSaveable { mutableStateOf("") }
+    var runtimesExpanded by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val sheetState =
+        rememberModalBottomSheetState(
+            confirmValueChange = { targetValue ->
+                isModelPickerDismissAllowed(
+                    targetValue = targetValue,
+                    isListAtTop =
+                        listState.firstVisibleItemIndex == 0 &&
+                            listState.firstVisibleItemScrollOffset == 0,
+                )
+            },
+        )
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            item {
+                Column {
+                    Text(
+                        text = stringResource(R.string.picker_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.picker_caption),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.md),
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.picker_search)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    shape = AppShapes.pill,
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            unfocusedBorderColor = Color.Transparent,
+                        ),
+                )
+            }
+
+            item(key = "section_runtime") {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { runtimesExpanded = !runtimesExpanded }
+                            .padding(top = 12.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = if (runtimesExpanded) Icons.Default.ExpandMore else Icons.Default.ChevronRight,
+                        contentDescription = stringResource(R.string.cd_expand_collapse),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.section_runtime),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                AnimatedVisibility(visible = runtimesExpanded) {
+                    // One choice among the agents, so TalkBack reads the rows as a radio group.
+                    Column(modifier = Modifier.selectableGroup()) {
+                        runtimeTargets.forEach { target ->
+                            RuntimeRow(
+                                target = target,
+                                selected = target.id == selectedRuntimeId,
+                                showLocalSuffix = showLocalSuffix,
+                                onClick = { onSelectRuntime(target.id) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    HorizontalDivider()
+                    SheetSectionHeader(stringResource(R.string.section_model))
+                }
+            }
+
+            if (providers.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.picker_no_providers),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
+            } else {
+                data class FavoriteEntry(
+                    val provider: OpenCodeProvider,
+                    val model: OpenCodeModel,
+                )
+
+                val favoriteEntries =
+                    providers.flatMap { provider ->
+                        provider.models.values
+                            .filter { "${provider.id}/${it.id}" in favoriteModelKeys }
+                            .filter { "${provider.id}/${it.id}" !in hiddenModelKeys }
+                            .filter { it.status != "deprecated" }
+                            .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
+                            .map { FavoriteEntry(provider, it) }
+                    }.sortedBy { it.model.name.lowercase() }
+
+                val recentEntries =
+                    recentModelKeys.mapNotNull { key ->
+                        val providerId = key.substringBefore('/')
+                        val modelId = key.substringAfter('/')
+                        val provider = providers.firstOrNull { it.id == providerId } ?: return@mapNotNull null
+                        val model = provider.models[modelId] ?: return@mapNotNull null
+                        FavoriteEntry(provider, model)
+                    }.filter { entry -> "${entry.provider.id}/${entry.model.id}" !in favoriteModelKeys }
+                        .filter { entry -> "${entry.provider.id}/${entry.model.id}" !in hiddenModelKeys }
+                        .filter { entry -> entry.model.status != "deprecated" }
+                        .filter { query.isBlank() || it.model.name.contains(query, true) || it.model.id.contains(query, true) }
+                        .take(MAX_RECENT_MODELS)
+
+                if (favoriteEntries.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.section_favorites),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(favoriteEntries, key = { "fav-${it.provider.id}-${it.model.id}" }) { entry ->
+                        ModelRow(
+                            model = entry.model,
+                            selected = entry.provider.id == selectedProviderId && entry.model.id == selectedModelId,
+                            isFavorite = true,
+                            onClick = { onSelectModel(entry.provider.id, entry.model.id) },
+                            onToggleFavorite = { onToggleFavorite(entry.provider.id, entry.model.id) },
+                        )
+                    }
+                    item {
+                        HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+
+                if (recentEntries.isNotEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(R.string.section_recent),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(recentEntries, key = { "recent-${it.provider.id}-${it.model.id}" }) { entry ->
+                        ModelRow(
+                            model = entry.model,
+                            selected = entry.provider.id == selectedProviderId && entry.model.id == selectedModelId,
+                            isFavorite = "${entry.provider.id}/${entry.model.id}" in favoriteModelKeys,
+                            onClick = { onSelectModel(entry.provider.id, entry.model.id) },
+                            onToggleFavorite = { onToggleFavorite(entry.provider.id, entry.model.id) },
+                        )
+                    }
+                    item {
+                        HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+
+                providers.forEach { provider ->
+                    val models =
+                        provider.models.values
+                            // Keep preview and beta models selectable; hide only deprecated entries.
+                            .filter { it.status != "deprecated" }
+                            .filter { "${provider.id}/${it.id}" !in hiddenModelKeys }
+                            .filter { query.isBlank() || it.name.contains(query, true) || it.id.contains(query, true) }
+                            .sortedBy { it.name.lowercase() }
+                    // aplikasi ini: the automatic Toko modes first, in their own order, then single models.
+                    if (provider.id == com.yugahashimoto.andcode.toko.TokoConnector.PROVIDER_ID && models.isNotEmpty()) {
+                        val (auto, single) = models.partition { it.id.startsWith("bw-") }
+                        val ordered = auto.sortedBy { m -> TOKO_MODE_ORDER.indexOf(m.id).let { if (it < 0) 99 else it } }
+                        listOf("Mode otomatis" to ordered, "Model satuan" to single).forEach { (label, group) ->
+                            if (group.isNotEmpty()) {
+                                item(key = "bw-head-$label") {
+                                    Text(
+                                        text = "$label (${group.size})",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                                    )
+                                }
+                                items(group, key = { "model-${provider.id}-${it.id}" }) { model ->
+                                    ModelRow(
+                                        model = model,
+                                        selected = provider.id == selectedProviderId && model.id == selectedModelId,
+                                        isFavorite = "${provider.id}/${model.id}" in favoriteModelKeys,
+                                        onClick = { onSelectModel(provider.id, model.id) },
+                                        onToggleFavorite = { onToggleFavorite(provider.id, model.id) },
+                                    )
+                                }
+                            }
+                        }
+                    } else if (models.isNotEmpty()) {
+                        item {
+                            Text(
+                                text = "${provider.name} (${models.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                            )
+                        }
+                        items(models, key = { "model-${provider.id}-${it.id}" }) { model ->
+                            ModelRow(
+                                model = model,
+                                selected = provider.id == selectedProviderId && model.id == selectedModelId,
+                                isFavorite = "${provider.id}/${model.id}" in favoriteModelKeys,
+                                onClick = { onSelectModel(provider.id, model.id) },
+                                onToggleFavorite = { onToggleFavorite(provider.id, model.id) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (onConnectProvider != null) {
+                item {
+                    TextButton(
+                        onClick = onConnectProvider,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) {
+                        Text(stringResource(R.string.picker_connect_provider))
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+private val TOKO_MODE_ORDER =
+    listOf("bw-swift", "bw-focus", "bw-pro", "bw-apex", "bw-unbound", "bw-agen-hemat", "bw-agen-pintar", "bw-agen-terbaik")
+
+@Composable
+private fun SheetSectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+    )
+}
+
+@Composable
+private fun RuntimeRow(
+    target: RuntimeTarget,
+    selected: Boolean,
+    showLocalSuffix: Boolean,
+    onClick: () -> Unit,
+) {
+    val agent = target.agent
+    PickerRowSurface(selected = selected, onClick = onClick) {
+        Icon(
+            painter = painterResource(runtimeAgentIcon(target.agent)),
+            // The label beside it names the agent, so the icon would only repeat "Runtime type".
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text =
+                if (showLocalSuffix || agent == null) {
+                    runtimeTargetLabel(target)
+                } else {
+                    stringResource(agent.displayNameRes)
+                },
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        SelectedCheck(selected)
+    }
+}
+
+/**
+ * The selected row is tinted and ticked rather than marked by one filled radio among many: in a
+ * list of thirty models the current one should be findable at a glance.
+ */
+@Composable
+private fun PickerRowSurface(
+    selected: Boolean,
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(AppShapes.md).selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        shape = AppShapes.md,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            // At least the 48 dp touch target; an agent row has a single line of text.
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun SelectedCheck(selected: Boolean) {
+    if (selected) {
+        Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    } else {
+        Spacer(Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun ModelRow(
+    model: OpenCodeModel,
+    selected: Boolean,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    PickerRowSurface(selected = selected, onClick = onClick) {
+        SelectedCheck(selected)
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                Text(
+                    model.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                // Flags a model whose `variants` map is non-empty, i.e. one that exposes
+                // reasoning-effort variants. The actual control lives in the composer's Run
+                // settings sheet, which offers it under the exact same condition, so this icon is
+                // just a hint for models the sheet already surfaces.
+                if (model.variants.isNotEmpty()) {
+                    Icon(
+                        imageVector = Icons.Default.Psychology,
+                        contentDescription = stringResource(R.string.cd_thinking),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+                // The same kind of hint for a Codex model with a fast tier, so the sheet's fast
+                // switch is not a surprise that only shows up after the model is picked.
+                if (model.codexFastServiceTier != null) {
+                    Icon(
+                        imageVector = Icons.Default.Bolt,
+                        contentDescription = stringResource(R.string.cd_fast_mode),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+            Text(
+                model.id,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = CodeFontFamily,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        IconButton(onClick = onToggleFavorite, modifier = Modifier.size(36.dp)) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Default.Star else Icons.Default.StarBorder,
+                contentDescription = stringResource(R.string.cd_favorite),
+                // Primary rather than the amber warning colour, which is too faint on a light background.
+                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}

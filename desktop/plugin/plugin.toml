@@ -1,0 +1,17 @@
+#:schema ../plugin.schema.json
+id = "toko"
+name = "Akun"
+version = "1.0.0"
+contract = "1.21"
+description = "Akun toko, saldo, dan contoh proyek"
+entry = "init.js"
+
+[[stores]]
+name = "akun"
+
+[[stores]]
+name = "saldo-diberitahu"
+
+[[stores]]
+name = "versi-diberitahu"
+

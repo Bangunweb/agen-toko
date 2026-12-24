@@ -1,0 +1,8 @@
+/desktop/src/
+/out/
+__pycache__/
+*.p12
+*.jks
+*.keystore
+*.apk
+.DS_Store
